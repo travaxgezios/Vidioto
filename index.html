@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>FotoDariVideo - Foto Terbaik dari Video</title>
-<meta name="claude:search" content="FotoDariVideo adalah halaman untuk mengambil foto terbaik dari sebuah video. Pilih video, halaman mencari frame paling tajam, lalu foto bisa dipertajam, diperbesar, dan diunduh. Ada kolom perintah untuk AI opsional. Tema neon gelap.">
 <meta name="theme-color" content="#060914">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -40,6 +39,7 @@ canvas{width:100%;border-radius:10px;border:1px solid var(--bd);margin-top:10px;
 <div class="st" id="st">Belum ada video.</div>
 <div id="th"></div>
 <div class="row" style="display:block">Atau pilih waktu sendiri: <span id="tm">0.0</span> dtk<input id="sl" type="range" min="0" max="1" step="0.05" value="0" disabled></div>
+<div class="row"><button id="bk" class="g" disabled>‹ mundur 0,1</button><button id="fw" class="g" disabled>maju 0,1 ›</button></div>
 </div>
 <div class="k">
 <div class="row" style="margin:0"><label><input type="checkbox" id="en" checked> Pertajam dan perjelas warna</label></div>
@@ -65,7 +65,7 @@ $("f").onchange=function(e){
   var f=e.target.files[0];if(!f)return;
   vid.src=URL.createObjectURL(f);
   vid.onloadedmetadata=function(){
-    $("sl").max=vid.duration;$("sl").value=0;$("sl").disabled=false;$("go").disabled=false;
+    $("sl").max=vid.duration;$("sl").value=0;$("sl").disabled=false;$("bk").disabled=false;$("fw").disabled=false;$("go").disabled=false;
     $("th").innerHTML="";st("Video siap ("+vid.duration.toFixed(1)+" dtk). Tekan Cari foto terbaik.","ok");
   };
 };
@@ -84,7 +84,9 @@ function sharp(c){
   var w=c.width,h=c.height,d=c.getContext("2d").getImageData(0,0,w,h).data,g=new Float32Array(w*h),i;
   for(i=0;i<w*h;i++)g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];
   var s=0,s2=0,n=0;
-  for(var y=1;y<h-1;y++)for(var x=1;x<w-1;x++){var k=y*w+x,l=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];s+=l;s2+=l*l;n++}
+  // Hanya bagian tengah gambar (tempat wajah), supaya latar bertekstur tidak ikut dinilai
+  var y0=Math.max(1,Math.floor(h*.1)),y1=Math.min(h-1,Math.floor(h*.8)),x0=Math.max(1,Math.floor(w*.2)),x1=Math.min(w-1,Math.floor(w*.8));
+  for(var y=y0;y<y1;y++)for(var x=x0;x<x1;x++){var k=y*w+x,l=4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];s+=l;s2+=l*l;n++}
   return s2/n-(s/n)*(s/n);
 }
 function unsharp(c,a){
@@ -106,16 +108,22 @@ function render(){
   if($("en").checked)unsharp(cv,.5);
   ["dj","dp"].forEach(function(i){$(i).disabled=false});$("ai").disabled=!AI_URL;
 }
+var busy=false;
 async function pick(t){
+  if(busy)return;busy=true;
   st("Mengambil foto...");await seek(t);src=grab(2400);render();
-  $("tm").textContent=t.toFixed(1);st("Foto siap. Bisa diunduh.","ok");
+  $("sl").value=t;$("tm").textContent=t.toFixed(2);st("Foto siap. Bisa diunduh.","ok");
+  busy=false;
 }
 $("sc").onchange=$("en").onchange=render;
 $("sl").oninput=function(){$("tm").textContent=(+this.value).toFixed(1)};
 $("sl").onchange=function(){pick(+this.value)};
+function step(d){pick(Math.max(0,Math.min(vid.duration-.05,(+$("sl").value)+d)))}
+$("bk").onclick=function(){step(-.1)};
+$("fw").onclick=function(){step(.1)};
 
 $("go").onclick=async function(){
-  $("go").disabled=true;var N=30,sc=[],i;
+  $("go").disabled=true;var N=90,sc=[],i;
   for(i=0;i<N;i++){
     var t=vid.duration*(i+.5)/N;st("Memeriksa "+(i+1)+" dari "+N+"...");
     await seek(t);sc.push({t:t,s:sharp(grab(240))});
