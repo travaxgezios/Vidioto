@@ -22,7 +22,9 @@ input[type=range]{width:100%;accent-color:var(--c1)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .st{font-size:14px;color:var(--mu);margin:8px 2px}
 .st.ok{color:#39ff88}.st.er{color:#ff4d6d}
-#th{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+#th{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+#th .cd{display:flex;flex-direction:column;gap:6px}
+a.dl{display:block;text-align:center;padding:9px;border-radius:10px;font-weight:700;color:#060914;text-decoration:none;background:linear-gradient(135deg,var(--c1),#7a5cff 60%,var(--c2))}
 #th img{width:100%;border-radius:8px;border:2px solid var(--bd)}
 #th img.on{border-color:var(--c1)}
 canvas{width:100%;border-radius:10px;border:1px solid var(--bd);margin-top:10px;background:#000}
@@ -35,9 +37,10 @@ canvas{width:100%;border-radius:10px;border:1px solid var(--bd);margin-top:10px;
 <p class="s">Pilih video, dapatkan foto tajam. Video tidak diunggah ke mana pun.</p>
 <div class="k">
 <label class="b" for="f">Pilih video</label><input id="f" type="file" accept="video/*" class="hid">
-<div class="row"><button id="go" disabled>Cari foto terbaik</button></div>
+<div class="row"><select id="nf" style="width:auto"><option value="5">5 foto</option><option value="8" selected>8 foto</option><option value="10">10 foto</option></select><button id="go" disabled>Cari foto terbaik</button></div>
 <div class="st" id="st">Belum ada video.</div>
 <div id="th"></div>
+<div class="row"><button id="ga" class="g" disabled>Unduh semua</button></div>
 <div class="row" style="display:block">Atau pilih waktu sendiri: <span id="tm">0.0</span> dtk<input id="sl" type="range" min="0" max="1" step="0.05" value="0" disabled></div>
 <div class="row"><button id="bk" class="g" disabled>‹ mundur 0,1</button><button id="fw" class="g" disabled>maju 0,1 ›</button></div>
 </div>
@@ -66,7 +69,7 @@ $("f").onchange=function(e){
   vid.src=URL.createObjectURL(f);
   vid.onloadedmetadata=function(){
     $("sl").max=vid.duration;$("sl").value=0;$("sl").disabled=false;$("bk").disabled=false;$("fw").disabled=false;$("go").disabled=false;
-    $("th").innerHTML="";st("Video siap ("+vid.duration.toFixed(1)+" dtk). Tekan Cari foto terbaik.","ok");
+    $("th").innerHTML="";$("ga").disabled=true;st("Video siap ("+vid.duration.toFixed(1)+" dtk). Tekan Cari foto terbaik.","ok");
   };
 };
 
@@ -98,6 +101,16 @@ function unsharp(c,a){
   im.data.set(o);x.putImageData(im,0,0);
 }
 
+// Membuat foto hasil (dipertajam dan diperbesar sesuai pilihan) dari satu frame
+function makeOut(s0){
+  var k=Math.min(+$("sc").value,4096/Math.max(s0.width,s0.height)),c=document.createElement("canvas"),x=c.getContext("2d");
+  c.width=Math.round(s0.width*k);c.height=Math.round(s0.height*k);
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";
+  x.filter=$("en").checked?"contrast(1.06) saturate(1.12) brightness(1.02)":"none";
+  x.drawImage(s0,0,0,c.width,c.height);x.filter="none";
+  if($("en").checked)unsharp(c,.5);
+  return c;
+}
 function render(){
   if(!src)return;
   var s=+$("sc").value,m=4096,k=Math.min(s,m/Math.max(src.width,src.height));
@@ -129,19 +142,19 @@ $("go").onclick=async function(){
     await seek(t);sc.push({t:t,s:sharp(grab(240))});
   }
   sc.sort(function(a,b){return b.s-a.s});
-  var best=[];
-  sc.forEach(function(x){if(best.length<6&&best.every(function(y){return Math.abs(y.t-x.t)>vid.duration/12}))best.push(x)});
-  var th=$("th");th.innerHTML="";
+  var best=[],M=+$("nf").value;
+  sc.forEach(function(x){if(best.length<M&&best.every(function(y){return Math.abs(y.t-x.t)>vid.duration/(M*2)}))best.push(x)});
+  var th=$("th");th.innerHTML="";gal=[];
   for(i=0;i<best.length;i++){
+    st("Membuat foto "+(i+1)+" dari "+best.length+"...");
     await seek(best[i].t);
-    var im=new Image();im.src=grab(320).toDataURL("image/jpeg",.8);im._t=best[i].t;
-    im.onclick=function(){
-      Array.prototype.forEach.call(th.children,function(c){c.className=""});this.className="on";pick(this._t);
-    };
-    th.appendChild(im);
+    var blob=await new Promise(function(r){makeOut(grab(2400)).toBlob(r,"image/jpeg",.95)});
+    var u=URL.createObjectURL(blob),cd=document.createElement("div"),im=new Image(),a=document.createElement("a");
+    cd.className="cd";im.src=u;a.className="dl";a.href=u;a.download="foto-"+(i+1)+"-"+Date.now()+".jpg";a.textContent="Unduh foto "+(i+1);
+    cd.appendChild(im);cd.appendChild(a);th.appendChild(cd);gal.push(a);
   }
-  $("go").disabled=false;
-  if(th.firstChild)th.firstChild.click();
+  $("go").disabled=false;$("ga").disabled=!gal.length;
+  st(best.length+" foto terbaik siap. Paling atas dinilai paling tajam.","ok");
 };
 
 function save(type,ext){
@@ -152,6 +165,8 @@ function save(type,ext){
 }
 $("dj").onclick=function(){save("image/jpeg","jpg")};
 $("dp").onclick=function(){save("image/png","png")};
+var gal=[];
+$("ga").onclick=async function(){for(var i=0;i<gal.length;i++){gal[i].click();await new Promise(function(r){setTimeout(r,700)})}};
 
 $("ai").onclick=async function(){
   if(!AI_URL){st("Isi AI_URL di kode dulu.","er");return}
