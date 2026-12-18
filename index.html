@@ -135,12 +135,39 @@ function step(d){pick(Math.max(0,Math.min(vid.duration-.05,(+$("sl").value)+d)))
 $("bk").onclick=function(){step(-.1)};
 $("fw").onclick=function(){step(.1)};
 
-$("go").onclick=async function(){
-  $("go").disabled=true;var N=90,sc=[],i;
-  for(i=0;i<N;i++){
+// Cara lama (loncat per titik), dipakai kalau browser tidak mendukung cara cepat
+async function scanSeek(N,sc){
+  for(var i=0;i<N;i++){
     var t=vid.duration*(i+.5)/N;st("Memeriksa "+(i+1)+" dari "+N+"...");
     await seek(t);sc.push({t:t,s:sharp(grab(240))});
   }
+}
+// Cara cepat: video diputar dipercepat, frame diambil sambil jalan
+async function scan(N,sc){
+  if(!vid.requestVideoFrameCallback){await scanSeek(30,sc);return}
+  await seek(0);
+  await new Promise(function(done){
+    var gap=vid.duration/N,next=0,fin=false;
+    function end(){if(fin)return;fin=true;vid.pause();done()}
+    function cb(now,meta){
+      if(fin)return;
+      var t=meta.mediaTime;
+      if(t>=next){sc.push({t:t,s:sharp(grab(240))});next=t+gap;st("Memeriksa "+Math.min(100,Math.round(t/vid.duration*100))+"%...")}
+      vid.requestVideoFrameCallback(cb);
+    }
+    vid.onended=end;
+    vid.playbackRate=Math.min(16,Math.max(2,vid.duration/4));
+    vid.requestVideoFrameCallback(cb);
+    vid.play().catch(end);
+    setTimeout(end,vid.duration/vid.playbackRate*1000+4000);
+  });
+  vid.onended=null;vid.playbackRate=1;
+  if(sc.length<5){sc.length=0;await scanSeek(30,sc)}
+}
+
+$("go").onclick=async function(){
+  $("go").disabled=true;var N=60,sc=[],i;
+  await scan(N,sc);
   sc.sort(function(a,b){return b.s-a.s});
   var best=[],M=+$("nf").value;
   sc.forEach(function(x){if(best.length<M&&best.every(function(y){return Math.abs(y.t-x.t)>vid.duration/(M*2)}))best.push(x)});
